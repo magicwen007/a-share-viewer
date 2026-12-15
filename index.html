@@ -294,8 +294,10 @@
       color: var(--muted);
       font-size: 13px;
     }
+    .article-footer a { color: var(--accent); text-decoration: none; }
+    .article-footer a:hover { text-decoration: underline; }
 
-    /* 汇总/分时切换：中性分段控件，当前态墨底白字 */
+    /* 时点切换：中性分段控件（链接），当前态墨底白字 */
     .view-toggle {
       display: flex;
       gap: 4px;
@@ -316,6 +318,8 @@
       cursor: pointer;
       font-size: 14px;
       font-family: inherit;
+      text-align: center;
+      text-decoration: none;
       transition: background 0.15s, color 0.15s;
     }
 
@@ -360,11 +364,6 @@
     </aside>
     
     <main class="main">
-      <!-- 切换按钮 -->
-      <div class="view-toggle" id="viewToggle" style="display:none;">
-        <button class="toggle-btn active" data-mode="summary" onclick="switchViewMode('summary')">查看汇总</button>
-        <button class="toggle-btn" data-mode="times" onclick="switchViewMode('times')">查看分时</button>
-      </div>
       <div id="content">
         <div class="loading">请选择日期查看点评</div>
       </div>
@@ -378,7 +377,7 @@
     // 动态加载的数据
     let availableDates = [];
     let timePoints = {};
-    let currentViewMode = 'summary'; // 'summary' | 'times' | 时点代码如 '1200'
+    let currentViewMode = 'list'; // 'list'（当天分时列表）| 时点代码如 '1200'
     let currentDate = '';
     let expandedMonths = null; // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
     let loadSeq = 0; // 防快速切换时旧请求覆盖新页面
@@ -395,39 +394,48 @@
     // 备用数据（2026-12-15 之前的历史点评已归档，不再展示）
     const fallbackData = { dates: [] };
 
-    // ===== 二级 hash 路由 =====
-    // #/YYYY-MM-DD          当天默认视图（有汇总显示汇总，否则最新/唯一时点）
-    // #/YYYY-MM-DD/premarket 盘前 · 美股复盘（0700）
-    // #/YYYY-MM-DD/noon     午评（1200）
-    // #/YYYY-MM-DD/close    收评（1500）
-    // #/YYYY-MM-DD/times    分时列表
-    // 旧格式 #YYYY-MM-DD、#YYYY-MM-DD:summary|times 自动兼容跳转
+    // ===== 二级 hash 路由（URL 语义固定，不随数据状态变化）=====
+    // #/YYYY-MM-DD           当天分时列表（永远是列表页）
+    // #/YYYY-MM-DD/premarket 盘前 · 美股复盘全文（0700）
+    // #/YYYY-MM-DD/noon      午评全文（1200）
+    // #/YYYY-MM-DD/close     收评全文（1500；汇总 weixin.md 与收评同内容，不再单独成页）
+    // 无 hash 打开 → replace 跳最新日期的最新时点全文
+    // 旧格式 #YYYY-MM-DD、#YYYY-MM-DD:times、#/YYYY-MM-DD/times 兼容跳转列表；
+    // 旧 summary（#/YYYY-MM-DD/summary、#YYYY-MM-DD:summary）兼容跳转收评
     // ROUTER-PURE-START
     const segmentToTime = { premarket: '0700', morning: '1000', noon: '1200', afternoon: '1400', close: '1500' };
     const timeToSegment = { '0700': 'premarket', '1000': 'morning', '1200': 'noon', '1400': 'afternoon', '1500': 'close' };
 
-    // 解析 hash → {date, view}，view: 'summary'|'times'|时点代码；非法返回 null
+    // 解析 hash → {date, view}，view: 'list'|时点代码；非法返回 null
     function parseRoute(hash) {
       const raw = (hash || '').replace(/^#/, '');
       if (!raw) return null;
       // 旧格式：YYYY-MM-DD 或 YYYY-MM-DD:summary|times
       const legacy = raw.match(/^(\d{4}-\d{2}-\d{2})(?::(summary|times))?$/);
-      if (legacy) return { date: legacy[1], view: legacy[2] || 'summary', legacy: true };
+      if (legacy) {
+        return { date: legacy[1], view: legacy[2] === 'summary' ? '1500' : 'list', legacy: true };
+      }
       const parts = raw.split('/').filter(Boolean);
       if (parts.length < 1 || parts.length > 2) return null;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) return null;
-      if (parts.length === 1) return { date: parts[0], view: 'summary' };
-      if (parts[1] === 'summary') return { date: parts[0], view: 'summary' };
-      if (parts[1] === 'times') return { date: parts[0], view: 'times' };
+      if (parts.length === 1) return { date: parts[0], view: 'list' };
+      if (parts[1] === 'times') return { date: parts[0], view: 'list', legacy: true };
+      if (parts[1] === 'summary') return { date: parts[0], view: '1500', legacy: true };
       if (segmentToTime[parts[1]]) return { date: parts[0], view: segmentToTime[parts[1]] };
-      if (timeLabels[parts[1]]) return { date: parts[0], view: parts[1] };
+      if (timeLabels[parts[1]]) return { date: parts[0], view: parts[1], legacy: true };
       return null;
     }
 
     function buildRoute(date, view) {
-      if (!view || view === 'summary') return `#/${date}`;
-      if (view === 'times') return `#/${date}/times`;
+      if (!view || view === 'list') return `#/${date}`;
       return `#/${date}/${timeToSegment[view] || view}`;
+    }
+
+    // 无 hash/非法路由的默认落点：最新日期的最新时点全文（无时点则列表）
+    function defaultRoute(dates, pointsByDate) {
+      const date = dates[0];
+      const times = (pointsByDate[date] || []).slice().sort();
+      return { date, view: times.length ? times[times.length - 1] : 'list' };
     }
     // ROUTER-PURE-END
 
@@ -454,15 +462,16 @@
       }
       let route = parseRoute(window.location.hash);
       if (!route || !availableDates.includes(route.date)) {
-        route = { date: availableDates[0], view: 'summary' };
+        // 无 hash/非法 → replace 跳最新日期的最新时点全文，不污染历史栈
+        route = defaultRoute(availableDates, timePoints);
         replaceRoute(route.date, route.view);
       } else if (route.legacy) {
-        replaceRoute(route.date, route.view); // 旧链接规范化为二级路由
+        replaceRoute(route.date, route.view); // 旧链接规范化为固定语义路由
       }
-      // 时点不存在（如收评未发就直达 /close）→ 回当天默认视图
+      // 时点不存在（如收评未发就直达 /close）→ 回当天分时列表
       const times = timePoints[route.date] || [];
       if (timeLabels[route.view] && !times.includes(route.view)) {
-        route = { date: route.date, view: 'summary' };
+        route = { date: route.date, view: 'list' };
         replaceRoute(route.date, route.view);
       }
       currentDate = route.date;
@@ -573,47 +582,18 @@
       }).join('');
     }
 
-    // 加载内容：view = 'summary' | 'times' | 时点代码
-    async function loadContent(date, view = 'summary') {
+    // 加载内容：view = 'list'（当天分时列表）| 时点代码（全文）
+    async function loadContent(date, view = 'list') {
       const seq = ++loadSeq;
       const content = document.getElementById('content');
-      const viewToggle = document.getElementById('viewToggle');
       content.innerHTML = '<div class="loading">加载中...</div>';
       currentDate = date;
       currentViewMode = view;
 
       try {
         const times = timePoints[date] || [];
-        const summaryResponse = await fetch(`data/a-share/${date}/weixin.md`);
-        if (seq !== loadSeq) return;
-        const hasSummary = summaryResponse.ok;
-
-        // 显示/隐藏切换按钮
-        if (hasSummary && times.length > 0) {
-          viewToggle.style.display = 'flex';
-          updateToggleButtons();
-        } else {
-          viewToggle.style.display = 'none';
-        }
-
         if (timeLabels[view]) {
-          // 指定时点详情（午评/收评二级路由）
           await loadTimePoint(date, view, seq);
-        } else if (view === 'times' && times.length > 0) {
-          await renderTimePoints(date, times, seq);
-        } else if (hasSummary) {
-          const mdContent = await summaryResponse.text();
-          if (seq !== loadSeq) return;
-          const { html, meta } = parseMarkdown(mdContent);
-          renderArticle(meta, html, date);
-        } else if (times.length === 1) {
-          // 只有一篇（如午评已发、收评未发）时直接显示全文，不经卡片列表
-          const singleResponse = await fetch(`data/a-share/${date}/${times[0]}-weixin.md`);
-          if (!singleResponse.ok) throw new Error('加载失败');
-          const mdContent = await singleResponse.text();
-          if (seq !== loadSeq) return;
-          const { html, meta } = parseMarkdown(mdContent);
-          renderArticle(meta, html, date);
         } else if (times.length > 0) {
           await renderTimePoints(date, times, seq);
         } else {
@@ -623,19 +603,6 @@
         if (seq !== loadSeq) return;
         content.innerHTML = `<div class="error">${error.message || '加载失败'}</div>`;
       }
-    }
-
-    // 更新切换按钮状态（时点详情归入「分时」侧）
-    function updateToggleButtons() {
-      const mode = currentViewMode === 'summary' ? 'summary' : 'times';
-      document.querySelectorAll('.toggle-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.mode === mode);
-      });
-    }
-
-    // 切换视图模式（走路由，刷新可恢复）
-    function switchViewMode(mode) {
-      if (currentDate) navigate(currentDate, mode);
     }
 
     // 渲染时间点列表
@@ -724,14 +691,25 @@
 
       const label = timeLabels[time] || time;
       const title = meta.title || `${formatDate(date)} ${label}点评`;
+      // 面包屑：诚实命名目的地（去上级列表），不冒充浏览器返回；后退键保持真后退
+      const breadcrumb = `<a href="${buildRoute(date, 'list')}">← ${formatDate(date)} · 分时列表</a>`;
+      // 时点间切换：链接 tab，只显示已发布时点
+      const dayTimes = (timePoints[date] || []).slice().sort();
+      const tabs = dayTimes.length > 1 ? `
+        <nav class="view-toggle" aria-label="时点切换">
+          ${dayTimes.map(t =>
+            `<a class="toggle-btn${t === time ? ' active' : ''}" href="${buildRoute(date, t)}">${timeLabels[t] || t}</a>`).join('')}
+        </nav>` : '';
 
       content.innerHTML = `
+        ${tabs}
         <article class="article">
           <div class="article-header">
             <h1 class="article-title">${title}</h1>
-            <div class="article-meta"><a href="${buildRoute(date, 'times')}">← 返回分时</a></div>
+            <div class="article-meta">${breadcrumb}</div>
           </div>
           <div class="markdown-body">${renderMarkdown(bodyHtml)}</div>
+          <div class="article-footer">${breadcrumb}</div>
         </article>
       `;
     }
@@ -761,40 +739,6 @@
       return { html: body, meta };
     }
 
-    // 渲染文章
-    function renderArticle(meta, body, date) {
-      const content = document.getElementById('content');
-
-      const title = meta.title || formatDate(date);
-      const author = meta.author || '我是舵手';
-      const digest = meta.digest || '';
-      const banner = meta.banner || '';
-
-      let html = `
-        <article class="article">
-          <div class="article-header">
-            <h1 class="article-title">${title}</h1>
-            <div class="article-meta">作者: ${author}</div>
-          </div>
-      `;
-
-      if (banner) {
-        html += `<img class="article-banner" src="${banner}" alt="封面">`;
-      }
-
-      if (digest) {
-        html += `<div class="article-digest">${digest}</div>`;
-      }
-
-      const bodyHtml = renderMarkdown(body);
-      html += `<div class="markdown-body">${bodyHtml}</div>`;
-
-      html += `<div class="article-footer">*本文仅供参考，不构成投资建议*</div>`;
-      html += `</article>`;
-
-      content.innerHTML = html;
-    }
-
     // Markdown 转换（marked.js，支持表格/图片/链接）
     function renderMarkdown(text) {
       let html = (window.marked ? marked.parse(text) : text);
@@ -819,8 +763,7 @@
     window.addEventListener('hashchange', applyRoute);
     init();
 
-    // 暴露全局函数（切换按钮 onclick 用）
-    window.switchViewMode = switchViewMode;
+    // 暴露全局函数（侧栏月份折叠 onclick 用）
     window.navigate = navigate;
     window.toggleMonth = toggleMonth;
   </script>
