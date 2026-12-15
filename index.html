@@ -357,15 +357,8 @@
       '1500': '收盘'
     };
 
-    // 备用数据
-    const fallbackData = {
-      dates: [
-        { date: '2026-03-10', times: ['1000', '1200', '1400', '1500'] },
-        { date: '2026-03-09', times: ['1000', '1200', '1400', '1500'] },
-        { date: '2026-03-06', times: ['1000', '1400', '1500'] },
-        { date: '2026-03-05', times: ['1000', '1500'] }
-      ]
-    };
+    // 备用数据（2026-12-15 之前的历史点评已归档，不再展示）
+    const fallbackData = { dates: [] };
 
     // 加载 manifest.json
     async function loadManifest() {
@@ -374,9 +367,10 @@
         if (!response.ok) throw new Error('Failed to load manifest');
         const data = await response.json();
 
-        availableDates = data.dates.map(d => d.date);
+        const sortedDates = [...data.dates].sort((a, b) => b.date.localeCompare(a.date));
+        availableDates = sortedDates.map(d => d.date);
         timePoints = {};
-        data.dates.forEach(d => {
+        sortedDates.forEach(d => {
           timePoints[d.date] = d.times;
         });
 
@@ -421,14 +415,15 @@
         });
       });
       
-      // URL hash 加载
-      if (window.location.hash) {
-        const date = window.location.hash.slice(1);
-        if (availableDates.includes(date)) {
-          const link = list.querySelector(`[data-date="${date}"]`);
-          if (link) link.classList.add('active');
-          loadContent(date);
-        }
+      // 默认显示最新一天（当天）；URL hash 指定了有效日期时按 hash
+      const hashDate = window.location.hash.slice(1).split(':')[0];
+      const initialDate = availableDates.includes(hashDate) ? hashDate : availableDates[0];
+      if (initialDate) {
+        const link = list.querySelector(`[data-date="${initialDate}"]`);
+        if (link) link.classList.add('active');
+        loadContent(initialDate);
+      } else {
+        document.getElementById('content').innerHTML = '<div class="error">暂无点评</div>';
       }
     }
     
@@ -470,6 +465,13 @@
         // 根据模式加载内容
         if (currentViewMode === 'summary' && hasSummary) {
           const mdContent = await summaryResponse.text();
+          const { html, meta } = parseMarkdown(mdContent);
+          renderArticle(meta, html, date);
+        } else if (!hasSummary && times.length === 1) {
+          // 只有一篇（如午评已发、收评未发）时直接显示全文，不经卡片列表
+          const singleResponse = await fetch(`data/a-share/${date}/${times[0]}-weixin.md`);
+          if (!singleResponse.ok) throw new Error('加载失败');
+          const mdContent = await singleResponse.text();
           const { html, meta } = parseMarkdown(mdContent);
           renderArticle(meta, html, date);
         } else if (times.length > 0) {
