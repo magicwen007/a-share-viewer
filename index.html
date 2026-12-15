@@ -181,7 +181,7 @@
     }
 
     .markdown-body h1 {
-      font-size: 22px !important; font-weight: 700;
+      font-size: 26px !important; font-weight: 700;
       line-height: 1.45; margin: 8px 0 16px !important;
       padding-bottom: 0 !important; border-bottom: none !important;
       color: var(--ink) !important;
@@ -351,6 +351,7 @@
       .main { margin-left: 0; padding: 16px 12px 40px; }
       .article { padding: 24px 18px; }
       .article-title { font-size: 21px; }
+      .markdown-body h1 { font-size: 21px !important; }
     }
   </style>
 </head>
@@ -607,6 +608,7 @@
 
     // 渲染时间点列表
     async function renderTimePoints(date, times, seq) {
+      document.title = `${formatDate(date)} 点评 · A股点评`;
       const content = document.getElementById('content');
 
       let html = `
@@ -690,7 +692,9 @@
       const { html: bodyHtml, meta } = parseMarkdown(mdContent);
 
       const label = timeLabels[time] || time;
+      // frontmatter title 只作浏览器 tab 标题与列表卡片用；文章页主标题只保留正文 H1，避免双标题重复
       const title = meta.title || `${formatDate(date)} ${label}点评`;
+      document.title = `${title} · A股点评`;
       // 面包屑：诚实命名目的地（去上级列表），不冒充浏览器返回；后退键保持真后退
       const breadcrumb = `<a href="${buildRoute(date, 'list')}">← ${formatDate(date)} · 分时列表</a>`;
       // 时点间切换：链接 tab，只显示已发布时点
@@ -704,10 +708,7 @@
       content.innerHTML = `
         ${tabs}
         <article class="article">
-          <div class="article-header">
-            <h1 class="article-title">${title}</h1>
-            <div class="article-meta">${breadcrumb}</div>
-          </div>
+          <div class="article-meta" style="margin-bottom:18px">${breadcrumb}</div>
           <div class="markdown-body">${renderMarkdown(bodyHtml)}</div>
           <div class="article-footer">${breadcrumb}</div>
         </article>
