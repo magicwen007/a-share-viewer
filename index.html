@@ -63,6 +63,38 @@
     .date-list { list-style: none; }
     .date-list li { margin-bottom: 2px; }
 
+    /* 日期导航按月折叠：月份标题 + 该月天数，其他月份默认收起 */
+    .month-group { list-style: none; margin-bottom: 6px; }
+    .month-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      background: transparent;
+      border: none;
+      border-radius: var(--r-md);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 650;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .month-header:hover { background: #e3e7ec; }
+    .month-count { color: var(--muted); font-size: 12px; font-weight: 400; }
+    .month-chevron {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 12px;
+      transition: transform 0.15s;
+    }
+    .month-group.expanded .month-chevron { transform: rotate(90deg); }
+    .month-dates { display: none; padding-left: 8px; }
+    .month-group.expanded .month-dates { display: block; }
+
     .date-list a {
       display: block;
       padding: 9px 12px;
@@ -348,6 +380,7 @@
     let timePoints = {};
     let currentViewMode = 'summary'; // 'summary' | 'times' | 时点代码如 '1200'
     let currentDate = '';
+    let expandedMonths = null; // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
     let loadSeq = 0; // 防快速切换时旧请求覆盖新页面
 
     // 时间标签
@@ -439,6 +472,15 @@
     }
 
     function updateSidebarActive() {
+      // 路由切到折叠月份里的日期时，自动展开该月，保证选中项可见
+      if (currentDate && expandedMonths && !expandedMonths.has(currentDate.slice(0, 7))) {
+        expandedMonths.add(currentDate.slice(0, 7));
+        renderSidebar();
+      }
+      markSidebarActive();
+    }
+
+    function markSidebarActive() {
       document.querySelectorAll('#dateList a').forEach(link => {
         link.classList.toggle('active', link.dataset.date === currentDate);
       });
@@ -477,12 +519,57 @@
       return `${month}月${day}日 周${weekday}`;
     }
 
-    // 渲染侧边栏（链接即二级路由，点击只改 hash）
+    // MONTH-GROUP-PURE-START
+    // 日期按年月分组（输入为倒序日期数组，分组与组内顺序保持不变）
+    function groupDatesByMonth(dates) {
+      const groups = [];
+      const byKey = {};
+      dates.forEach(date => {
+        const key = date.slice(0, 7); // YYYY-MM
+        if (!byKey[key]) {
+          const [year, month] = key.split('-');
+          byKey[key] = { key, label: `${year}年${parseInt(month, 10)}月`, dates: [] };
+          groups.push(byKey[key]);
+        }
+        byKey[key].dates.push(date);
+      });
+      return groups;
+    }
+    // MONTH-GROUP-PURE-END
+
+    // 展开/收起某月（只影响侧栏展示，不动路由）
+    function toggleMonth(key) {
+      if (!expandedMonths) expandedMonths = new Set();
+      if (expandedMonths.has(key)) expandedMonths.delete(key);
+      else expandedMonths.add(key);
+      renderSidebar();
+      markSidebarActive(); // 手动折叠选中月也尊重用户操作，不自动再展开
+    }
+
+    // 渲染侧边栏：按月折叠分组，默认展开选中日期所在月（无选中展开最新月）；
+    // 日期链接即二级路由，点击只改 hash
     function renderSidebar() {
       const list = document.getElementById('dateList');
-      list.innerHTML = availableDates.map(date => {
-        const label = formatDate(date);
-        return `<li><a href="#/${date}" data-date="${date}">${label}</a></li>`;
+      const groups = groupDatesByMonth(availableDates);
+      if (!expandedMonths) {
+        const route = parseRoute(window.location.hash);
+        const selected = currentDate
+          || (route && availableDates.includes(route.date) ? route.date : availableDates[0]);
+        expandedMonths = new Set(selected ? [selected.slice(0, 7)] : []);
+      }
+      list.innerHTML = groups.map(group => {
+        const expanded = expandedMonths.has(group.key);
+        const items = group.dates.map(date =>
+          `<li><a href="#/${date}" data-date="${date}">${formatDate(date)}</a></li>`).join('');
+        return `<li class="month-group${expanded ? ' expanded' : ''}">
+          <button type="button" class="month-header" aria-expanded="${expanded}"
+            aria-controls="month-${group.key}" onclick="toggleMonth('${group.key}')">
+            <span>${group.label}</span>
+            <span class="month-count">${group.dates.length}天</span>
+            <span class="month-chevron" aria-hidden="true">›</span>
+          </button>
+          <ul class="date-list month-dates" id="month-${group.key}">${items}</ul>
+        </li>`;
       }).join('');
     }
 
@@ -735,6 +822,7 @@
     // 暴露全局函数（切换按钮 onclick 用）
     window.switchViewMode = switchViewMode;
     window.navigate = navigate;
+    window.toggleMonth = toggleMonth;
   </script>
 </body>
 </html>
