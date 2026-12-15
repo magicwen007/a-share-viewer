@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>A股点评</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
   <style>
     :root {
       --bg-primary: #0d1117;
@@ -204,6 +205,22 @@
     
     .markdown-body em {
       color: var(--text-secondary) !important;
+    }
+
+    .markdown-body img {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .markdown-body table {
+      display: block;
+      overflow-x: auto;
+      border-collapse: collapse;
+    }
+
+    .markdown-body th, .markdown-body td {
+      border: 1px solid var(--border) !important;
+      padding: 6px 12px !important;
     }
     
     .article-footer {
@@ -542,7 +559,7 @@
               <h1 class="article-title">${title}</h1>
               <div class="article-meta"><a href="#" onclick="loadContent('${date}'); return false;">← 返回</a></div>
             </div>
-            <div class="markdown-body">${simpleMarkdown(bodyHtml)}</div>
+            <div class="markdown-body">${renderMarkdown(bodyHtml)}</div>
           </article>
         `;
       } catch (error) {
@@ -603,7 +620,7 @@
       }
       
       // 简单转换 Markdown 到 HTML
-      const bodyHtml = simpleMarkdown(body);
+      const bodyHtml = renderMarkdown(body);
       html += `<div class="markdown-body">${bodyHtml}</div>`;
       
       html += `<div class="article-footer">*本文仅供参考，不构成投资建议*</div>`;
@@ -612,42 +629,14 @@
       content.innerHTML = html;
     }
     
-    // 简单 Markdown 转换
-    function simpleMarkdown(text) {
-      let html = text;
-      
-      // 转义 HTML
-      html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      
-      // 标题
-      html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-      html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-      html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-      
-      // 加粗
-      html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      
-      // 斜体
-      html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-      
-      // 列表
-      html = html.replace(/^\- (.+)$/gm, '<li>$1</li>');
-      html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
-      
-      // 数字列表
-      html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
-      
-      // 段落
-      html = html.replace(/\n\n/g, '</p><p>');
-      html = '<p>' + html + '</p>';
-      
-      // 清理空段落
-      html = html.replace(/<p><\/p>/g, '');
-      html = html.replace(/<p>(<h[123]>)/g, '$1');
-      html = html.replace(/(<\/h[123]>)<\/p>/g, '$1');
-      html = html.replace(/<p>(<ul>)/g, '$1');
-      html = html.replace(/(<\/ul>)<\/p>/g, '$1');
-      
+    // Markdown 转换（marked.js，支持表格/图片/链接）
+    function renderMarkdown(text) {
+      let html = (window.marked ? marked.parse(text) : text);
+      // 相对图片路径补日期目录前缀
+      if (currentDate) {
+        html = html.replace(/<img([^>]*?)src="(?!https?:|data:|\/)([^"]+)"/g,
+          `<img$1src="data/a-share/${currentDate}/$2"`);
+      }
       return html;
     }
     
