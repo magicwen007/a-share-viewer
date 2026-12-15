@@ -352,6 +352,7 @@
 
     // 时间标签
     const timeLabels = {
+      '0700': '盘前 · 美股复盘',
       '1000': '早盘',
       '1200': '午盘',
       '1400': '午后',
@@ -363,13 +364,14 @@
 
     // ===== 二级 hash 路由 =====
     // #/YYYY-MM-DD          当天默认视图（有汇总显示汇总，否则最新/唯一时点）
+    // #/YYYY-MM-DD/premarket 盘前 · 美股复盘（0700）
     // #/YYYY-MM-DD/noon     午评（1200）
     // #/YYYY-MM-DD/close    收评（1500）
     // #/YYYY-MM-DD/times    分时列表
     // 旧格式 #YYYY-MM-DD、#YYYY-MM-DD:summary|times 自动兼容跳转
     // ROUTER-PURE-START
-    const segmentToTime = { morning: '1000', noon: '1200', afternoon: '1400', close: '1500' };
-    const timeToSegment = { '1000': 'morning', '1200': 'noon', '1400': 'afternoon', '1500': 'close' };
+    const segmentToTime = { premarket: '0700', morning: '1000', noon: '1200', afternoon: '1400', close: '1500' };
+    const timeToSegment = { '0700': 'premarket', '1000': 'morning', '1200': 'noon', '1400': 'afternoon', '1500': 'close' };
 
     // 解析 hash → {date, view}，view: 'summary'|'times'|时点代码；非法返回 null
     function parseRoute(hash) {
@@ -453,7 +455,7 @@
         availableDates = sortedDates.map(d => d.date);
         timePoints = {};
         sortedDates.forEach(d => {
-          timePoints[d.date] = d.times;
+          timePoints[d.date] = [...d.times].sort(); // 0700 盘前 < 1200 午盘 < 1500 收盘
         });
 
         console.log('Loaded manifest:', { availableDates, timePoints });
