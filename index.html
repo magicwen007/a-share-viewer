@@ -297,9 +297,11 @@
     .article-footer a { color: var(--accent); text-decoration: none; }
     .article-footer a:hover { text-decoration: underline; }
 
-    /* 时点切换：中性分段控件（链接），当前态墨底白字 */
+    /* 条目切换：中性分段控件（链接），按市场/新闻分组，当前态墨底白字 */
     .view-toggle {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 4px;
       margin-bottom: 20px;
       padding: 4px;
@@ -308,8 +310,16 @@
       border-radius: var(--r-lg);
     }
 
+    .toggle-group-label {
+      padding: 0 6px 0 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+    }
+
     .toggle-btn {
-      flex: 1;
+      flex: 1 1 auto;
       padding: 9px 16px;
       background: transparent;
       border: none;
@@ -330,6 +340,39 @@
       color: #fff;
       font-weight: 650;
     }
+
+    /* 当天列表：市场/新闻分组卡片 */
+    .entry-group { margin-bottom: 28px; }
+    .entry-group:last-child { margin-bottom: 0; }
+    .entry-group-title {
+      font-size: 13px;
+      font-weight: 650;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .time-points { display: grid; gap: 16px; }
+    .time-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-lg);
+      padding: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .time-card:hover { border-color: var(--ink-2); transform: translateY(-2px); }
+    .time-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .time-label { font-size: 18px; font-weight: 600; }
+    .time-value { color: var(--muted); font-size: 14px; white-space: nowrap; }
+    .time-digest { margin-top: 12px; color: var(--muted); font-size: 14px; }
 
     :focus-visible {
       outline: 2px solid var(--accent);
@@ -366,7 +409,7 @@
     
     <main class="main">
       <div id="content">
-        <div class="loading">请选择日期查看点评</div>
+        <div class="loading">请选择日期查看简报</div>
       </div>
     </main>
   </div>
@@ -377,66 +420,123 @@
 
     // 动态加载的数据
     let availableDates = [];
-    let timePoints = {};
-    let currentViewMode = 'list'; // 'list'（当天分时列表）| 时点代码如 '1200'
+    let entriesByDate = {}; // date -> [{slug, category, label, time, file, title, digest}]
+    let currentViewMode = 'list'; // 'list'（当天简报列表）| 条目 slug 如 'close'/'tech'
     let currentDate = '';
     let expandedMonths = null; // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
     let loadSeq = 0; // 防快速切换时旧请求覆盖新页面
 
-    // 时间标签
-    const timeLabels = {
-      '0700': '盘前 · 美股复盘',
-      '1000': '早盘',
-      '1200': '午盘',
-      '1400': '午后',
-      '1500': '收盘'
+    // 条目定义：日期为一级维度，同一天只分市场/新闻两类；
+    // 科技新闻归新闻，未来金融新闻（finance）同样归新闻。
+    const ENTRY_DEFS = {
+      premarket: { category: 'market', label: '盘前 · 美股复盘', time: '0700', file: '0700-weixin.md' },
+      morning:   { category: 'market', label: '早盘',             time: '1000', file: '1000-weixin.md' },
+      noon:      { category: 'market', label: '午盘',             time: '1200', file: '1200-weixin.md' },
+      afternoon: { category: 'market', label: '午后',             time: '1400', file: '1400-weixin.md' },
+      close:     { category: 'market', label: '收盘',             time: '1500', file: '1500-weixin.md' },
+      tech:      { category: 'news',   label: '科技新闻',         time: '0730', file: 'tech.md' },
+      finance:   { category: 'news',   label: '金融新闻',         time: '0800', file: 'finance.md' }
     };
+    const CATEGORY_LABELS = { market: '市场', news: '新闻' };
+    const CATEGORY_ORDER = { market: 0, news: 1 };
 
     // 备用数据（2026-12-15 之前的历史点评已归档，不再展示）
     const fallbackData = { dates: [] };
 
     // ===== 二级 hash 路由（URL 语义固定，不随数据状态变化）=====
-    // #/YYYY-MM-DD           当天分时列表（永远是列表页）
-    // #/YYYY-MM-DD/premarket 盘前 · 美股复盘全文（0700）
-    // #/YYYY-MM-DD/noon      午评全文（1200）
-    // #/YYYY-MM-DD/close     收评全文（1500；汇总 weixin.md 与收评同内容，不再单独成页）
-    // 无 hash 打开 → replace 跳最新日期的最新时点全文
+    // #/YYYY-MM-DD           当天简报列表（市场/新闻分组，永远是列表页）
+    // #/YYYY-MM-DD/premarket 盘前 · 美股复盘全文（市场）
+    // #/YYYY-MM-DD/noon      午评全文（市场）
+    // #/YYYY-MM-DD/close     收评全文（市场）
+    // #/YYYY-MM-DD/tech      科技新闻全文（新闻；未来 finance 同归新闻）
+    // 无 hash 打开 → replace 跳最新日期：有市场条目跳其最新市场时点，
+    //                只有新闻时跳该日最新新闻，无条目跳列表
     // 旧格式 #YYYY-MM-DD、#YYYY-MM-DD:times、#/YYYY-MM-DD/times 兼容跳转列表；
-    // 旧 summary（#/YYYY-MM-DD/summary、#YYYY-MM-DD:summary）兼容跳转收评
+    // 旧 summary（#/YYYY-MM-DD/summary、#YYYY-MM-DD:summary）兼容跳转收评；
+    // 旧数字时点（#/YYYY-MM-DD/1200）兼容跳转对应 slug
     // ROUTER-PURE-START
-    const segmentToTime = { premarket: '0700', morning: '1000', noon: '1200', afternoon: '1400', close: '1500' };
-    const timeToSegment = { '0700': 'premarket', '1000': 'morning', '1200': 'noon', '1400': 'afternoon', '1500': 'close' };
+    const timeToSlug = {};
+    Object.keys(ENTRY_DEFS).forEach(slug => { timeToSlug[ENTRY_DEFS[slug].time] = slug; });
 
-    // 解析 hash → {date, view}，view: 'list'|时点代码；非法返回 null
+    // 解析 hash → {date, view}，view: 'list'|条目 slug；非法返回 null
     function parseRoute(hash) {
       const raw = (hash || '').replace(/^#/, '');
       if (!raw) return null;
       // 旧格式：YYYY-MM-DD 或 YYYY-MM-DD:summary|times
       const legacy = raw.match(/^(\d{4}-\d{2}-\d{2})(?::(summary|times))?$/);
       if (legacy) {
-        return { date: legacy[1], view: legacy[2] === 'summary' ? '1500' : 'list', legacy: true };
+        return { date: legacy[1], view: legacy[2] === 'summary' ? 'close' : 'list', legacy: true };
       }
       const parts = raw.split('/').filter(Boolean);
       if (parts.length < 1 || parts.length > 2) return null;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) return null;
       if (parts.length === 1) return { date: parts[0], view: 'list' };
       if (parts[1] === 'times') return { date: parts[0], view: 'list', legacy: true };
-      if (parts[1] === 'summary') return { date: parts[0], view: '1500', legacy: true };
-      if (segmentToTime[parts[1]]) return { date: parts[0], view: segmentToTime[parts[1]] };
-      if (timeLabels[parts[1]]) return { date: parts[0], view: parts[1], legacy: true };
+      if (parts[1] === 'summary') return { date: parts[0], view: 'close', legacy: true };
+      if (ENTRY_DEFS[parts[1]]) return { date: parts[0], view: parts[1] };
+      if (timeToSlug[parts[1]]) return { date: parts[0], view: timeToSlug[parts[1]], legacy: true };
       return null;
     }
 
     function buildRoute(date, view) {
       if (!view || view === 'list') return `#/${date}`;
-      return `#/${date}/${timeToSegment[view] || view}`;
+      return `#/${date}/${view}`;
     }
 
-    // 无 hash/非法路由的默认落点：最新日期的最新时点全文（无时点则列表）
-    function defaultRoute(dates, pointsByDate) {
+    // 条目排序：市场组在前、新闻组在后，组内按时间
+    function sortEntries(entries) {
+      return entries.slice().sort((a, b) =>
+        (CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category])
+        || a.time.localeCompare(b.time)
+        || a.slug.localeCompare(b.slug));
+    }
+
+    // 由 manifest 单日记录合成条目：entries 为准，缺失的市场条目从 times 补
+    // （times 只含市场时点，RSS 依赖此约定）
+    function synthesizeEntries(day) {
+      const bySlug = {};
+      (day.times || []).forEach(time => {
+        const slug = timeToSlug[time];
+        if (slug && ENTRY_DEFS[slug].category === 'market') {
+          bySlug[slug] = { slug, ...ENTRY_DEFS[slug], title: '', digest: '' };
+        }
+      });
+      (day.entries || []).forEach(e => {
+        if (!e || !e.slug) return;
+        const def = ENTRY_DEFS[e.slug] || {};
+        bySlug[e.slug] = {
+          slug: e.slug,
+          category: e.category || def.category || 'news',
+          label: e.label || def.label || e.slug,
+          time: e.time || def.time || '',
+          file: e.file || def.file || `${e.slug}.md`,
+          title: e.title || '',
+          digest: e.digest || ''
+        };
+      });
+      return sortEntries(Object.values(bySlug));
+    }
+
+    // 无 hash/非法路由的默认落点
+    function defaultRoute(dates, entriesMap) {
       const date = dates[0];
-      const times = (pointsByDate[date] || []).slice().sort();
-      return { date, view: times.length ? times[times.length - 1] : 'list' };
+      const entries = entriesMap[date] || [];
+      const market = entries.filter(e => e.category === 'market');
+      const pool = market.length ? market : entries;
+      if (!pool.length) return { date, view: 'list' };
+      const latest = pool.slice().sort((a, b) => a.time.localeCompare(b.time))[pool.length - 1];
+      return { date, view: latest.slug };
+    }
+
+    // 按市场/新闻分组（空组不出现）
+    function groupEntries(entries) {
+      return ['market', 'news']
+        .map(category => ({
+          category,
+          label: CATEGORY_LABELS[category],
+          entries: entries.filter(e => e.category === category)
+        }))
+        .filter(g => g.entries.length > 0);
     }
     // ROUTER-PURE-END
 
@@ -455,23 +555,23 @@
       history.replaceState(null, '', buildRoute(date, view));
     }
 
-    // 路由入口：校验日期与时点，非法回默认最新日期
+    // 路由入口：校验日期与条目，非法回默认最新日期
     function applyRoute() {
       if (!availableDates.length) {
-        document.getElementById('content').innerHTML = '<div class="error">暂无点评</div>';
+        document.getElementById('content').innerHTML = '<div class="error">暂无简报</div>';
         return;
       }
       let route = parseRoute(window.location.hash);
       if (!route || !availableDates.includes(route.date)) {
-        // 无 hash/非法 → replace 跳最新日期的最新时点全文，不污染历史栈
-        route = defaultRoute(availableDates, timePoints);
+        // 无 hash/非法 → replace 跳默认落点，不污染历史栈
+        route = defaultRoute(availableDates, entriesByDate);
         replaceRoute(route.date, route.view);
       } else if (route.legacy) {
         replaceRoute(route.date, route.view); // 旧链接规范化为固定语义路由
       }
-      // 时点不存在（如收评未发就直达 /close）→ 回当天分时列表
-      const times = timePoints[route.date] || [];
-      if (timeLabels[route.view] && !times.includes(route.view)) {
+      // 条目不存在（如收评未发就直达 /close）→ 回当天简报列表
+      const entries = entriesByDate[route.date] || [];
+      if (route.view !== 'list' && !entries.some(e => e.slug === route.view)) {
         route = { date: route.date, view: 'list' };
         replaceRoute(route.date, route.view);
       }
@@ -505,17 +605,18 @@
 
         const sortedDates = [...data.dates].sort((a, b) => b.date.localeCompare(a.date));
         availableDates = sortedDates.map(d => d.date);
-        timePoints = {};
+        entriesByDate = {};
         sortedDates.forEach(d => {
-          timePoints[d.date] = [...d.times].sort(); // 0700 盘前 < 1200 午盘 < 1500 收盘
+          entriesByDate[d.date] = synthesizeEntries(d);
         });
 
-        console.log('Loaded manifest:', { availableDates, timePoints });
+        console.log('Loaded manifest:', { availableDates, entriesByDate });
       } catch (error) {
         console.error('Load manifest failed, using fallback:', error);
         availableDates = fallbackData.dates.map(d => d.date);
+        entriesByDate = {};
         fallbackData.dates.forEach(d => {
-          timePoints[d.date] = d.times;
+          entriesByDate[d.date] = synthesizeEntries(d);
         });
       }
     }
@@ -583,7 +684,16 @@
       }).join('');
     }
 
-    // 加载内容：view = 'list'（当天分时列表）| 时点代码（全文）
+    function escapeHtml(v) {
+      return String(v || '').replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function formatTime(time) {
+      return time && time.length === 4 ? `${time.slice(0, 2)}:${time.slice(2)}` : (time || '');
+    }
+
+    // 加载内容：view = 'list'（当天简报列表）| 条目 slug（全文）
     async function loadContent(date, view = 'list') {
       const seq = ++loadSeq;
       const content = document.getElementById('content');
@@ -592,117 +702,93 @@
       currentViewMode = view;
 
       try {
-        const times = timePoints[date] || [];
-        if (timeLabels[view]) {
-          await loadTimePoint(date, view, seq);
-        } else if (times.length > 0) {
-          await renderTimePoints(date, times, seq);
+        const entries = entriesByDate[date] || [];
+        const entry = entries.find(e => e.slug === view);
+        if (entry) {
+          await loadEntry(date, entry, seq);
+        } else if (entries.length > 0) {
+          await renderEntryList(date, entries, seq);
         } else {
-          throw new Error('暂无点评');
+          throw new Error('暂无简报');
         }
       } catch (error) {
         if (seq !== loadSeq) return;
-        content.innerHTML = `<div class="error">${error.message || '加载失败'}</div>`;
+        content.innerHTML = `<div class="error">${escapeHtml(error.message || '加载失败')}</div>`;
       }
     }
 
-    // 渲染时间点列表
-    async function renderTimePoints(date, times, seq) {
-      document.title = `${formatDate(date)} 点评 · A股点评`;
+    // 渲染当天列表：市场/新闻分组卡片，digest 优先 manifest，缺失时 fetch frontmatter 兜底
+    async function renderEntryList(date, entries, seq) {
+      document.title = `${formatDate(date)} 简报`;
       const content = document.getElementById('content');
 
-      let html = `
+      const cards = {};
+      await Promise.all(entries.map(async entry => {
+        let digest = entry.digest || '';
+        if (!digest) {
+          try {
+            const response = await fetch(`data/a-share/${date}/${entry.file}`);
+            if (response.ok) {
+              const { meta } = parseMarkdown(await response.text());
+              digest = meta.digest || '';
+            }
+          } catch (e) { console.error(e); }
+        }
+        cards[entry.slug] = `
+          <a class="time-card" href="${buildRoute(date, entry.slug)}">
+            <div class="time-card-header">
+              <span class="time-label">${escapeHtml(entry.label)}</span>
+              <span class="time-value">${escapeHtml(formatTime(entry.time))}</span>
+            </div>
+            ${digest ? `<div class="time-digest">${escapeHtml(digest.slice(0, 100))}...</div>` : ''}
+          </a>`;
+      }));
+      if (seq !== undefined && seq !== loadSeq) return;
+
+      const groupsHtml = groupEntries(entries).map(group => `
+        <section class="entry-group">
+          <h2 class="entry-group-title">${group.label}</h2>
+          <div class="time-points">
+            ${group.entries.map(e => cards[e.slug]).join('')}
+          </div>
+        </section>`).join('');
+
+      content.innerHTML = `
         <article class="article">
           <div class="article-header">
-            <h1 class="article-title">${formatDate(date)} 点评</h1>
-            <div class="article-meta">点击下方时间查看详情</div>
+            <h1 class="article-title">${formatDate(date)} 简报</h1>
+            <div class="article-meta">点击下方条目查看详情</div>
           </div>
-          <div class="time-points">
-      `;
-
-      for (const time of times) {
-        const label = timeLabels[time] || time;
-        try {
-          const response = await fetch(`data/a-share/${date}/${time}-weixin.md`);
-          if (response.ok) {
-            const mdContent = await response.text();
-            const { meta } = parseMarkdown(mdContent);
-            const digest = meta.digest || '';
-
-            html += `
-              <a class="time-card" href="${buildRoute(date, time)}">
-                <div class="time-card-header">
-                  <span class="time-label">${label}</span>
-                  <span class="time-value">${time.slice(0,2)}:${time.slice(2)}</span>
-                </div>
-                ${digest ? `<div class="time-digest">${digest.slice(0,100)}...</div>` : ''}
-              </a>
-            `;
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      }
-
-      html += `
-          </div>
-        </article>
-        <style>
-          .time-points { display: grid; gap: 16px; }
-          .time-card {
-            display: block;
-            text-decoration: none;
-            color: inherit;
-            background: var(--surface);
-            border: 1px solid var(--hairline);
-            border-radius: 8px;
-            padding: 20px;
-            cursor: pointer;
-            transition: all 0.2s;
-          }
-          .time-card:hover {
-            border-color: var(--ink-2);
-            transform: translateY(-2px);
-          }
-          .time-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          }
-          .time-label { font-size: 18px; font-weight: 600; }
-          .time-value { color: var(--muted); font-size: 14px; }
-          .time-digest { margin-top: 12px; color: var(--muted); font-size: 14px; }
-        </style>
-      `;
-
-      if (seq !== undefined && seq !== loadSeq) return;
-      content.innerHTML = html;
+          ${groupsHtml}
+        </article>`;
     }
 
-    // 加载单个时间点
-    async function loadTimePoint(date, time, seq) {
+    // 加载单个条目全文
+    async function loadEntry(date, entry, seq) {
       const content = document.getElementById('content');
       content.innerHTML = '<div class="loading">加载中...</div>';
 
-      const response = await fetch(`data/a-share/${date}/${time}-weixin.md`);
+      const response = await fetch(`data/a-share/${date}/${entry.file}`);
       if (!response.ok) throw new Error('加载失败');
 
       const mdContent = await response.text();
       if (seq !== undefined && seq !== loadSeq) return;
       const { html: bodyHtml, meta } = parseMarkdown(mdContent);
 
-      const label = timeLabels[time] || time;
       // frontmatter title 只作浏览器 tab 标题与列表卡片用；文章页主标题只保留正文 H1，避免双标题重复
-      const title = meta.title || `${formatDate(date)} ${label}点评`;
-      document.title = `${title} · A股点评`;
+      const title = meta.title || entry.title || `${formatDate(date)} ${entry.label}`;
+      document.title = `${title} · 简报`;
       // 面包屑：诚实命名目的地（去上级列表），不冒充浏览器返回；后退键保持真后退
-      const breadcrumb = `<a href="${buildRoute(date, 'list')}">← ${formatDate(date)} · 分时列表</a>`;
-      // 时点间切换：链接 tab，只显示已发布时点
-      const dayTimes = (timePoints[date] || []).slice().sort();
-      const tabs = dayTimes.length > 1 ? `
-        <nav class="view-toggle" aria-label="时点切换">
-          ${dayTimes.map(t =>
-            `<a class="toggle-btn${t === time ? ' active' : ''}" href="${buildRoute(date, t)}">${timeLabels[t] || t}</a>`).join('')}
+      const breadcrumb = `<a href="${buildRoute(date, 'list')}">← ${formatDate(date)} · 当天简报</a>`;
+      // 条目间切换：链接 tab，按市场/新闻分组，只显示已发布条目
+      const dayEntries = entriesByDate[date] || [];
+      const tabs = dayEntries.length > 1 ? `
+        <nav class="view-toggle" aria-label="条目切换">
+          ${groupEntries(dayEntries).map(group => `
+            <span class="toggle-group-label">${group.label}</span>
+            ${group.entries.map(e =>
+              `<a class="toggle-btn${e.slug === entry.slug ? ' active' : ''}" href="${buildRoute(date, e.slug)}">${escapeHtml(e.label)}</a>`).join('')}
+          `).join('')}
         </nav>` : '';
 
       content.innerHTML = `
