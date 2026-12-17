@@ -51,6 +51,7 @@
     }
 
     .date-toggle { display: none; }
+    .date-backdrop { display: none; }
     .sidebar h2 {
       font-size: 15px;
       font-weight: 650;
@@ -298,48 +299,57 @@
     .article-footer a { color: var(--accent); text-decoration: none; }
     .article-footer a:hover { text-decoration: underline; }
 
-    /* 条目切换：中性分段控件（链接），按市场/新闻分组，当前态墨底白字 */
+    /* 条目切换：市场/新闻各一行，组标签固定宽，当前条目墨底白字突出 */
     .view-toggle {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px;
-      margin-bottom: 20px;
-      padding: 4px;
-      background: var(--surface-alt);
+      display: grid;
+      gap: 6px;
+      margin-bottom: 16px;
+      padding: 8px;
+      background: var(--surface);
       border: 1px solid var(--hairline);
       border-radius: var(--r-lg);
     }
-
+    .toggle-row { display: flex; align-items: stretch; gap: 6px; }
     .toggle-group-label {
-      padding: 0 6px 0 10px;
+      flex: 0 0 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       color: var(--muted);
+      background: var(--surface-alt);
+      border-radius: var(--r-md);
       font-size: 12px;
-      font-weight: 650;
-      letter-spacing: 0.04em;
+      font-weight: 700;
+      letter-spacing: 0.08em;
     }
-
+    .toggle-row.has-active .toggle-group-label {
+      color: #fff;
+      background: var(--accent);
+    }
     .toggle-btn {
-      flex: 1 1 auto;
-      padding: 9px 16px;
-      background: transparent;
+      flex: 1 1 0;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 6px;
+      background: var(--surface-alt);
       border: none;
       border-radius: var(--r-md);
       color: var(--ink-2);
       cursor: pointer;
       font-size: 14px;
+      font-weight: 550;
       font-family: inherit;
       text-align: center;
       text-decoration: none;
-      transition: background 0.15s, color 0.15s;
+      -webkit-tap-highlight-color: transparent;
     }
-
-    .toggle-btn:hover { color: var(--ink); }
-
     .toggle-btn.active {
       background: var(--ink);
       color: #fff;
-      font-weight: 650;
+      font-weight: 700;
+      box-shadow: 0 1px 4px rgba(25, 29, 35, 0.25);
     }
 
     /* 当天列表：市场/新闻分组卡片 */
@@ -430,15 +440,25 @@
         display: block;
         max-height: 55vh;
         overflow-y: auto;
+        overscroll-behavior: contain;
         padding-bottom: 12px;
         -webkit-overflow-scrolling: touch;
       }
       .date-list a { padding: 11px 12px; }
+      body.date-panel-open { overflow: hidden; }
+      body.date-panel-open .date-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 15;
+        background: rgba(25, 29, 35, 0.35);
+        touch-action: none;
+      }
       .main { margin-left: 0; padding: 12px 12px 40px; }
       .article { padding: 24px 18px; }
       .article-title { font-size: 21px; }
       .markdown-body h1 { font-size: 21px !important; }
-      .toggle-btn { padding: 9px 10px; font-size: 13.5px; }
+      .toggle-btn { font-size: 13.5px; }
     }
   </style>
 </head>
@@ -450,6 +470,7 @@
         <li><a href="#" class="loading">加载中...</a></li>
       </ul>
     </aside>
+    <div class="date-backdrop" id="dateBackdrop" aria-hidden="true"></div>
     
     <main class="main">
       <div id="content">
@@ -469,6 +490,8 @@
     let currentDate = '';
     let expandedMonths = null; // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
     let loadSeq = 0; // 防快速切换时旧请求覆盖新页面
+    const mdCache = new Map(); // 条目 Markdown 缓存，切换分类不重复请求、不闪屏
+    const TAB_LABELS = { premarket: '盘前', noon: '午盘', close: '收盘', tech: '科技', finance: '金融' };
 
     // 条目定义：日期为一级维度，同一天只分市场/新闻两类；
     // 科技新闻归新闻，未来金融新闻（finance）同样归新闻。
@@ -649,6 +672,7 @@
       if (!sidebar || !toggle) return;
       const open = typeof force === 'boolean' ? force : !sidebar.classList.contains('open');
       sidebar.classList.toggle('open', open);
+      document.body.classList.toggle('date-panel-open', open);
       toggle.setAttribute('aria-expanded', String(open));
     }
 
@@ -750,10 +774,24 @@
     }
 
     // 加载内容：view = 'list'（当天简报列表）| 条目 slug（全文）
+    function fetchEntry(date, entry) {
+      const key = `${date}/${entry.file}`;
+      if (!mdCache.has(key)) {
+        mdCache.set(key, fetch(`data/a-share/${key}`).then(r => {
+          if (!r.ok) throw new Error('加载失败');
+          return r.text();
+        }).catch(e => { mdCache.delete(key); throw e; }));
+      }
+      return mdCache.get(key);
+    }
+    function prefetchDay(date) {
+      (entriesByDate[date] || []).forEach(e => { fetchEntry(date, e).catch(() => {}); });
+    }
+
     async function loadContent(date, view = 'list') {
       const seq = ++loadSeq;
       const content = document.getElementById('content');
-      content.innerHTML = '<div class="loading">加载中...</div>';
+      // 不先清空成「加载中」：旧内容保留到新内容就绪，一次性替换，防闪屏
       currentDate = date;
       currentViewMode = view;
 
@@ -766,6 +804,10 @@
           await renderEntryList(date, entries, seq);
         } else {
           throw new Error('暂无简报');
+        }
+        if (seq === loadSeq) {
+          window.scrollTo(0, 0);
+          prefetchDay(date);
         }
       } catch (error) {
         if (seq !== loadSeq) return;
@@ -783,11 +825,8 @@
         let digest = entry.digest || '';
         if (!digest) {
           try {
-            const response = await fetch(`data/a-share/${date}/${entry.file}`);
-            if (response.ok) {
-              const { meta } = parseMarkdown(await response.text());
-              digest = meta.digest || '';
-            }
+            const { meta } = parseMarkdown(await fetchEntry(date, entry));
+            digest = meta.digest || '';
           } catch (e) { console.error(e); }
         }
         cards[entry.slug] = `
@@ -822,12 +861,7 @@
     // 加载单个条目全文
     async function loadEntry(date, entry, seq) {
       const content = document.getElementById('content');
-      content.innerHTML = '<div class="loading">加载中...</div>';
-
-      const response = await fetch(`data/a-share/${date}/${entry.file}`);
-      if (!response.ok) throw new Error('加载失败');
-
-      const mdContent = await response.text();
+      const mdContent = await fetchEntry(date, entry);
       if (seq !== undefined && seq !== loadSeq) return;
       const { html: bodyHtml, meta } = parseMarkdown(mdContent);
 
@@ -841,10 +875,11 @@
       const tabs = dayEntries.length > 1 ? `
         <nav class="view-toggle" aria-label="条目切换">
           ${groupEntries(dayEntries).map(group => `
+          <div class="toggle-row${group.entries.some(e => e.slug === entry.slug) ? ' has-active' : ''}">
             <span class="toggle-group-label">${group.label}</span>
             ${group.entries.map(e =>
-              `<a class="toggle-btn${e.slug === entry.slug ? ' active' : ''}" href="${buildRoute(date, e.slug)}">${escapeHtml(e.label)}</a>`).join('')}
-          `).join('')}
+              `<a class="toggle-btn${e.slug === entry.slug ? ' active' : ''}"${e.slug === entry.slug ? ' aria-current="page"' : ''} href="${buildRoute(date, e.slug)}">${escapeHtml(TAB_LABELS[e.slug] || e.label)}</a>`).join('')}
+          </div>`).join('')}
         </nav>` : '';
 
       content.innerHTML = `
@@ -852,7 +887,6 @@
         <article class="article">
           <div class="article-meta" style="margin-bottom:18px">${breadcrumb}</div>
           <div class="markdown-body">${renderMarkdown(bodyHtml)}</div>
-          <div class="article-footer">${breadcrumb}</div>
         </article>
       `;
     }
@@ -906,6 +940,17 @@
     window.addEventListener('hashchange', applyRoute);
     document.getElementById('dateList').addEventListener('click', e => {
       if (e.target.closest('a[data-date]')) toggleDatePanel(false);
+    });
+    // 失焦自动收回：点遮罩/面板外任意处、按 Esc 都关闭，遮罩拦截下层触摸
+    document.getElementById('dateBackdrop').addEventListener('click', () => toggleDatePanel(false));
+    document.addEventListener('click', e => {
+      const sidebar = document.getElementById('sidebar');
+      if (sidebar && sidebar.classList.contains('open') && !sidebar.contains(e.target)) {
+        toggleDatePanel(false);
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') toggleDatePanel(false);
     });
     init();
 
