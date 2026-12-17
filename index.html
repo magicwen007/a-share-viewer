@@ -50,6 +50,7 @@
       overflow-y: auto;
     }
 
+    .date-toggle { display: none; }
     .sidebar h2 {
       font-size: 15px;
       font-weight: 650;
@@ -379,29 +380,72 @@
       outline-offset: 2px;
     }
 
-    /* 响应式 */
+    /* 响应式：移动端日期导航收成顶部细条，正文优先；
+       点当前日期展开日期面板，选完自动收起 */
     @media (max-width: 768px) {
       .container { flex-direction: column; }
       .sidebar {
         width: 100%;
-        position: relative;
+        position: sticky;
+        top: 0;
+        z-index: 20;
         height: auto;
-        max-height: 220px;
         border-right: none;
         border-bottom: 1px solid var(--hairline);
-        padding: 16px;
+        padding: 0 12px;
       }
-      .main { margin-left: 0; padding: 16px 12px 40px; }
+      .sidebar h2 {
+        display: flex;
+        align-items: center;
+        padding: 0;
+        margin: 0;
+        border-bottom: none;
+      }
+      .sidebar h2 .sidebar-title { display: none; }
+      .date-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 4px;
+        background: transparent;
+        border: none;
+        color: var(--ink);
+        font-size: 15px;
+        font-weight: 650;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .date-toggle .date-toggle-hint {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 400;
+      }
+      .date-toggle .month-chevron { margin-left: auto; }
+      .sidebar.open .date-toggle .month-chevron { transform: rotate(90deg); }
+      .sidebar .date-list { display: none; }
+      .sidebar.open .date-list {
+        display: block;
+        max-height: 55vh;
+        overflow-y: auto;
+        padding-bottom: 12px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .date-list a { padding: 11px 12px; }
+      .main { margin-left: 0; padding: 12px 12px 40px; }
       .article { padding: 24px 18px; }
       .article-title { font-size: 21px; }
       .markdown-body h1 { font-size: 21px !important; }
+      .toggle-btn { padding: 9px 10px; font-size: 13.5px; }
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <aside class="sidebar">
-      <h2>日期导航</h2>
+    <aside class="sidebar" id="sidebar">
+      <h2><span class="sidebar-title">日期导航</span><button type="button" class="date-toggle" id="dateToggle" aria-expanded="false" aria-controls="dateList" onclick="toggleDatePanel()"><span id="dateToggleLabel">日期</span><span class="date-toggle-hint">切换日期</span><span class="month-chevron" aria-hidden="true">›</span></button></h2>
       <ul class="date-list" id="dateList">
         <li><a href="#" class="loading">加载中...</a></li>
       </ul>
@@ -594,6 +638,18 @@
       document.querySelectorAll('#dateList a').forEach(link => {
         link.classList.toggle('active', link.dataset.date === currentDate);
       });
+      const label = document.getElementById('dateToggleLabel');
+      if (label && currentDate) label.textContent = formatDate(currentDate);
+    }
+
+    // 移动端日期面板：默认收起只露顶部细条，点开选日期、选完收起
+    function toggleDatePanel(force) {
+      const sidebar = document.getElementById('sidebar');
+      const toggle = document.getElementById('dateToggle');
+      if (!sidebar || !toggle) return;
+      const open = typeof force === 'boolean' ? force : !sidebar.classList.contains('open');
+      sidebar.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
     }
 
     // 加载 manifest.json
@@ -848,11 +904,15 @@
       applyRoute();
     }
     window.addEventListener('hashchange', applyRoute);
+    document.getElementById('dateList').addEventListener('click', e => {
+      if (e.target.closest('a[data-date]')) toggleDatePanel(false);
+    });
     init();
 
     // 暴露全局函数（侧栏月份折叠 onclick 用）
     window.navigate = navigate;
     window.toggleMonth = toggleMonth;
+    window.toggleDatePanel = toggleDatePanel;
   </script>
 </body>
 </html>
