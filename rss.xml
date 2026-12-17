@@ -5,29 +5,29 @@
   <link>https://magicwen007.github.io/a-share-viewer/</link>
   <description>A股每日收盘点评</description>
   <language>zh-cn</language>
-  <lastBuildDate>Thu, 17 Dec 2026 23:34:31 +0800</lastBuildDate>
+  <lastBuildDate>Fri, 18 Dec 2026 07:57:49 +0800</lastBuildDate>
   <atom:link href="https://magicwen007.github.io/a-share-viewer/rss.xml" rel="self" type="application/rss+xml"/>
   <item>
-      <title><![CDATA[2026-12-18 点评]]></title>
-      <link>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-18/0700-weixin.md</link>
+      <title><![CDATA[2026-12-18 盘前 · 美股复盘]]></title>
+      <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-18/premarket</link>
       <guid>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-18/0700-weixin.md</guid>
-      <pubDate>Fri, 18 Dec 2026 15:00:00 +0800</pubDate>
+      <pubDate>Fri, 18 Dec 2026 07:00:00 +0800</pubDate>
     </item>
   <item>
       <title><![CDATA[2026-12-17 收盘点评]]></title>
-      <link>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-17/weixin.md</link>
+      <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-17/close</link>
       <guid>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-17/weixin.md</guid>
       <pubDate>Thu, 17 Dec 2026 15:00:00 +0800</pubDate>
     </item>
   <item>
       <title><![CDATA[2026-12-16 收盘点评]]></title>
-      <link>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-16/weixin.md</link>
+      <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-16/close</link>
       <guid>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-16/weixin.md</guid>
       <pubDate>Wed, 16 Dec 2026 15:00:00 +0800</pubDate>
     </item>
   <item>
       <title><![CDATA[2026-12-15 收盘点评]]></title>
-      <link>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-15/weixin.md</link>
+      <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-15/close</link>
       <guid>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-15/weixin.md</guid>
       <pubDate>Tue, 15 Dec 2026 15:00:00 +0800</pubDate>
     </item>
