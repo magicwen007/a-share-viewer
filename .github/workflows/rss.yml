@@ -21,6 +21,7 @@ jobs:
           python3 << 'EOF'
           import json, os
           from datetime import datetime
+          from zoneinfo import ZoneInfo
 
           with open('data/a-share/manifest.json') as f:
               data = json.load(f)
@@ -34,20 +35,18 @@ jobs:
             <language>zh-cn</language>
             <lastBuildDate>{date}</lastBuildDate>
             <atom:link href="https://magicwen007.github.io/a-share-viewer/rss.xml" rel="self" type="application/rss+xml"/>
-          '''.format(date=datetime.now().strftime('%a, %d %b %Y %H:%M:%S +0800'))
+          '''.format(date=datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%a, %d %b %Y %H:%M:%S +0800'))
 
           for item in data.get('dates', []):
               date = item['date']
               times = item.get('times', [])
-              if '1500' in times:
-                  title = f'{date} 收盘点评'
-              elif '1200' in times:
-                  title = f'{date} 午盘点评'
-              elif '1000' in times:
-                  title = f'{date} 早盘点评'
-              else:
-                  title = f'{date} 点评'
-              pub = datetime.strptime(date, '%Y-%m-%d').strftime('%a, %d %b %Y 15:00:00 +0800')
+              slot = max(times) if times else None
+              slot_meta = {'1500': ('收盘点评', 'close'), '1200': ('午盘点评', 'noon'),
+                           '1000': ('早盘点评', 'morning'), '0700': ('盘前 · 美股复盘', 'premarket')}
+              label, segment = slot_meta.get(slot, ('点评', 'close'))
+              title = f'{date} {label}'
+              hhmm = f'{slot[:2]}:{slot[2:]}' if slot else '15:00'
+              pub = datetime.strptime(date, '%Y-%m-%d').strftime(f'%a, %d %b %Y {hhmm}:00 +0800')
               base = f'data/a-share/{date}'
               if os.path.exists(f'{base}/weixin.md'):
                   fname = 'weixin.md'
@@ -55,11 +54,13 @@ jobs:
                   fname = f'{max(times)}-weixin.md'
               else:
                   continue
-              link = f'https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/{base}/{fname}'
+              # link 指向渲染后的站点页；guid 保持原 raw 地址，避免订阅者重复收到
+              link = f'https://magicwen007.github.io/a-share-viewer/#/{date}/{segment}'
+              guid = f'https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/{base}/{fname}'
               rss += f'''  <item>
                 <title><![CDATA[{title}]]></title>
                 <link>{link}</link>
-                <guid>{link}</guid>
+                <guid>{guid}</guid>
                 <pubDate>{pub}</pubDate>
               </item>
           '''
@@ -78,4 +79,4 @@ jobs:
           git config --local user.name "github-actions[bot]"
           git add rss.xml
           git diff --staged --quiet || git commit -m "Update RSS feed" || true
-          git push
+          git push || (git pull --rebase origin main && git push)

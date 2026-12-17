@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f7f8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23191d23'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%E7%AE%80%3C/text%3E%3C/svg%3E">
   <title>A股点评</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.9.0/github-markdown.min.css" integrity="sha384-mYBW/AGDT6JhlmN0DlBZPH4430+HhjMvn1xOSmsXnjSDn+zfyMwb3xCym6H5ICgn" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
   <style>
     /* 设计系统（taste-skill 原则）：界面 95% 中性，红/绿只作涨跌语义色；
        一个克制 accent 只用于链接/焦点/当前态；sharp 圆角（金融工具） */
@@ -216,6 +218,7 @@
     .markdown-body li { margin-bottom: 6px !important; }
 
     .markdown-body a {
+      overflow-wrap: anywhere;
       color: var(--accent) !important;
       text-decoration: none;
       border-bottom: 1px solid var(--accent-tint);
@@ -248,9 +251,16 @@
 
     .markdown-body em { color: var(--ink-2) !important; }
 
+    .markdown-body pre {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .markdown-body code { overflow-wrap: anywhere; }
     .markdown-body img {
       max-width: 100%;
       height: auto;
+      min-height: 160px;
+      background: var(--surface-alt);
       display: block;
       margin: 18px auto;
       border: 1px solid var(--hairline);
@@ -464,7 +474,7 @@
 </head>
 <body>
   <div class="container">
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="日期导航">
       <h2><span class="sidebar-title">日期导航</span><button type="button" class="date-toggle" id="dateToggle" aria-expanded="false" aria-controls="dateList" onclick="toggleDatePanel()"><span id="dateToggleLabel">日期</span><span class="date-toggle-hint">切换日期</span><span class="month-chevron" aria-hidden="true">›</span></button></h2>
       <ul class="date-list" id="dateList">
         <li><a href="#" class="loading">加载中...</a></li>
@@ -472,7 +482,7 @@
     </aside>
     <div class="date-backdrop" id="dateBackdrop" aria-hidden="true"></div>
     
-    <main class="main">
+    <main class="main" aria-label="简报内容">
       <div id="content">
         <div class="loading">请选择日期查看简报</div>
       </div>
@@ -488,7 +498,8 @@
     let entriesByDate = {}; // date -> [{slug, category, label, time, file, title, digest}]
     let currentViewMode = 'list'; // 'list'（当天简报列表）| 条目 slug 如 'close'/'tech'
     let currentDate = '';
-    let expandedMonths = null; // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
+    let expandedMonths = null;
+    let lastAutoMonth = ''; // 上次自动展开的月份，避免覆盖用户手动折叠 // Set<'YYYY-MM'>；null = 尚未初始化，渲染时按选中/最新月份展开
     let loadSeq = 0; // 防快速切换时旧请求覆盖新页面
     const mdCache = new Map(); // 条目 Markdown 缓存，切换分类不重复请求、不闪屏
     const TAB_LABELS = { premarket: '盘前', noon: '午盘', close: '收盘', tech: '科技', finance: '金融' };
@@ -649,17 +660,24 @@
     }
 
     function updateSidebarActive() {
-      // 路由切到折叠月份里的日期时，自动展开该月，保证选中项可见
-      if (currentDate && expandedMonths && !expandedMonths.has(currentDate.slice(0, 7))) {
-        expandedMonths.add(currentDate.slice(0, 7));
-        renderSidebar();
+      // 切到新月份时自动展开该月；同一月份内尊重用户手动折叠，不反复展开
+      const month = currentDate ? currentDate.slice(0, 7) : '';
+      if (month && expandedMonths && month !== lastAutoMonth) {
+        lastAutoMonth = month;
+        if (!expandedMonths.has(month)) {
+          expandedMonths.add(month);
+          renderSidebar();
+        }
       }
       markSidebarActive();
     }
 
     function markSidebarActive() {
       document.querySelectorAll('#dateList a').forEach(link => {
-        link.classList.toggle('active', link.dataset.date === currentDate);
+        const active = link.dataset.date === currentDate;
+        link.classList.toggle('active', active);
+        if (active) link.setAttribute('aria-current', 'date');
+        else link.removeAttribute('aria-current');
       });
       const label = document.getElementById('dateToggleLabel');
       if (label && currentDate) label.textContent = formatDate(currentDate);
@@ -676,12 +694,16 @@
       toggle.setAttribute('aria-expanded', String(open));
     }
 
-    // 加载 manifest.json
+    let manifestRaw = '';
+    // 加载 manifest.json；返回内容是否变化。刷新失败时保留旧数据不清空
     async function loadManifest() {
       try {
-        const response = await fetch(`${DATA_BASE_PATH}/manifest.json`);
+        const response = await fetch(`${DATA_BASE_PATH}/manifest.json`, { cache: 'no-cache' });
         if (!response.ok) throw new Error('Failed to load manifest');
-        const data = await response.json();
+        const raw = await response.text();
+        const changed = raw !== manifestRaw;
+        manifestRaw = raw;
+        const data = JSON.parse(raw);
 
         const sortedDates = [...data.dates].sort((a, b) => b.date.localeCompare(a.date));
         availableDates = sortedDates.map(d => d.date);
@@ -690,20 +712,37 @@
           entriesByDate[d.date] = synthesizeEntries(d);
         });
 
-        console.log('Loaded manifest:', { availableDates, entriesByDate });
+        return changed;
       } catch (error) {
-        console.error('Load manifest failed, using fallback:', error);
-        availableDates = fallbackData.dates.map(d => d.date);
-        entriesByDate = {};
-        fallbackData.dates.forEach(d => {
-          entriesByDate[d.date] = synthesizeEntries(d);
-        });
+        console.error('Load manifest failed:', error);
+        if (!availableDates.length) {
+          availableDates = fallbackData.dates.map(d => d.date);
+          entriesByDate = {};
+          fallbackData.dates.forEach(d => {
+            entriesByDate[d.date] = synthesizeEntries(d);
+          });
+        }
+        return false;
       }
+    }
+
+    // 页面开着时新条目发布（如午评）：回到前台或每 5 分钟查一次 manifest，
+    // 有变化才更新侧栏并重渲染当前页，保留阅读滚动位置
+    let preserveScrollY = null;
+    async function refreshManifest() {
+      if (document.hidden || !availableDates.length) return;
+      const changed = await loadManifest();
+      if (!changed) return;
+      renderSidebar();
+      preserveScrollY = window.scrollY;
+      applyRoute();
     }
 
     // 日期格式化
     function formatDate(dateStr) {
-      const d = new Date(dateStr);
+      // 按本地日期解析，避免 new Date('YYYY-MM-DD') 的 UTC 午夜在西时区错位一天
+      const [y, m, dd] = dateStr.split('-').map(Number);
+      const d = new Date(y, m - 1, dd);
       const month = d.getMonth() + 1;
       const day = d.getDate();
       const weekday = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
@@ -741,6 +780,8 @@
     // 日期链接即二级路由，点击只改 hash
     function renderSidebar() {
       const list = document.getElementById('dateList');
+      const sidebarEl = document.getElementById('sidebar');
+      const savedScroll = sidebarEl ? sidebarEl.scrollTop : 0;
       const groups = groupDatesByMonth(availableDates);
       if (!expandedMonths) {
         const route = parseRoute(window.location.hash);
@@ -762,6 +803,7 @@
           <ul class="date-list month-dates" id="month-${group.key}">${items}</ul>
         </li>`;
       }).join('');
+      if (sidebarEl) sidebarEl.scrollTop = savedScroll;
     }
 
     function escapeHtml(v) {
@@ -774,15 +816,17 @@
     }
 
     // 加载内容：view = 'list'（当天简报列表）| 条目 slug（全文）
+    const MD_CACHE_TTL = 5 * 60 * 1000; // 修正重发的条目最多旧 5 分钟
     function fetchEntry(date, entry) {
       const key = `${date}/${entry.file}`;
-      if (!mdCache.has(key)) {
-        mdCache.set(key, fetch(`data/a-share/${key}`).then(r => {
-          if (!r.ok) throw new Error('加载失败');
-          return r.text();
-        }).catch(e => { mdCache.delete(key); throw e; }));
-      }
-      return mdCache.get(key);
+      const hit = mdCache.get(key);
+      if (hit && Date.now() - hit.t < MD_CACHE_TTL) return hit.promise;
+      const promise = fetch(`data/a-share/${key}`, { cache: 'no-cache' }).then(r => {
+        if (!r.ok) throw new Error('加载失败');
+        return r.text();
+      }).catch(e => { mdCache.delete(key); throw e; });
+      mdCache.set(key, { t: Date.now(), promise });
+      return promise;
     }
     function prefetchDay(date) {
       (entriesByDate[date] || []).forEach(e => { fetchEntry(date, e).catch(() => {}); });
@@ -806,12 +850,13 @@
           throw new Error('暂无简报');
         }
         if (seq === loadSeq) {
-          window.scrollTo(0, 0);
+          window.scrollTo(0, preserveScrollY !== null ? preserveScrollY : 0);
+          preserveScrollY = null;
           prefetchDay(date);
         }
       } catch (error) {
         if (seq !== loadSeq) return;
-        content.innerHTML = `<div class="error">${escapeHtml(error.message || '加载失败')}</div>`;
+        content.innerHTML = `<div class="error">${escapeHtml(error.message || '加载失败')}<br><br><a href="#/${date}">回当天简报</a> · <a href="javascript:location.reload()">重新加载</a></div>`;
       }
     }
 
@@ -835,7 +880,7 @@
               <span class="time-label">${escapeHtml(entry.label)}</span>
               <span class="time-value">${escapeHtml(formatTime(entry.time))}</span>
             </div>
-            ${digest ? `<div class="time-digest">${escapeHtml(digest.slice(0, 100))}...</div>` : ''}
+            ${digest ? `<div class="time-digest">${escapeHtml(digest.slice(0, 100))}${digest.length > 100 ? '…' : ''}</div>` : ''}
           </a>`;
       }));
       if (seq !== undefined && seq !== loadSeq) return;
@@ -918,7 +963,13 @@
 
     // Markdown 转换（marked.js，支持表格/图片/链接）
     function renderMarkdown(text) {
-      let html = (window.marked ? marked.parse(text) : text);
+      if (!window.marked) {
+        return `<pre style="white-space:pre-wrap">${escapeHtml(text)}</pre>`;
+      }
+      let html = marked.parse(text);
+      // 外部链接新开页签，不丢当前阅读位置
+      html = html.replace(/<a href="(https?:[^"]+)"/g,
+        '<a href="$1" target="_blank" rel="noopener noreferrer"');
       // 表格内带符号百分比按 A股惯例着色：红涨绿跌
       html = html.replace(/<td([^>]*)>(<strong>)?\s*([+-])\s*([\d.]+%)/g,
         (m, attrs, strong, sign, num) =>
@@ -950,8 +1001,18 @@
       }
     });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') toggleDatePanel(false);
+      if (e.key === 'Escape') {
+        const wasOpen = document.getElementById('sidebar').classList.contains('open');
+        toggleDatePanel(false);
+        if (wasOpen) document.getElementById('dateToggle').focus();
+      }
     });
+    // 旋转/缩放回桌面宽度时关闭面板并解除滚动锁定，避免桌面无法滚动
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 768) toggleDatePanel(false);
+    });
+    document.addEventListener('visibilitychange', refreshManifest);
+    setInterval(refreshManifest, 5 * 60 * 1000);
     init();
 
     // 暴露全局函数（侧栏月份折叠 onclick 用）
