@@ -133,10 +133,12 @@
     /* 主内容区：等宽边距，正文行长受控 */
     .main {
       flex: 1;
+      min-width: 0;
       margin-left: 264px;
       padding: 40px 48px 64px;
-      max-width: 920px;
     }
+    /* 正文区在侧栏右侧空间内居中并放宽，充分利用 PC 宽度 */
+    #content { max-width: 1080px; margin: 0 auto; }
 
     .loading { text-align: center; padding: 60px; color: var(--muted); }
     .error { text-align: center; padding: 60px; color: var(--up); }
@@ -412,6 +414,36 @@
 
     /* 响应式：移动端日期导航收成顶部细条，正文优先；
        点当前日期展开日期面板，选完自动收起 */
+    @media (min-width: 769px) {
+      .view-toggle {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 20px;
+        width: fit-content;
+        max-width: 100%;
+        padding: 6px 10px;
+      }
+      .toggle-row { gap: 4px; align-items: center; }
+      .toggle-group-label {
+        flex: none;
+        background: transparent;
+        padding: 0 4px 0 2px;
+      }
+      .toggle-row.has-active .toggle-group-label {
+        background: transparent;
+        color: var(--accent);
+      }
+      .toggle-btn {
+        flex: none;
+        min-height: 36px;
+        padding: 7px 18px;
+        background: transparent;
+      }
+      .toggle-btn:hover { background: var(--surface-alt); color: var(--ink); }
+      .toggle-btn.active { background: var(--ink); color: #fff; }
+    }
+
     @media (max-width: 768px) {
       .container { flex-direction: column; }
       .sidebar {
