@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f6f7f8">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23191d23'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%E7%AE%80%3C/text%3E%3C/svg%3E">
-  <title>A股点评</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23191d23'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%E6%BE%9C%3C/text%3E%3C/svg%3E">
+  <title>观澜 · 市场与新闻简报</title>
+  <meta name="description" content="观澜：按日期组织的每日简报，市场（盘前、午盘、收盘）与新闻（科技，未来金融）。观水有术，必观其澜。">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.9.0/github-markdown.min.css" integrity="sha384-mYBW/AGDT6JhlmN0DlBZPH4430+HhjMvn1xOSmsXnjSDn+zfyMwb3xCym6H5ICgn" crossorigin="anonymous">
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
   <style>
@@ -62,6 +63,15 @@
       padding: 0 12px 14px;
       margin-bottom: 12px;
       border-bottom: 1px solid var(--hairline);
+    }
+    .sidebar-title { font-size: 20px; font-weight: 700; letter-spacing: 0.06em; }
+    .sidebar-subtitle {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
     }
 
     .date-list { list-style: none; }
@@ -475,7 +485,7 @@
 <body>
   <div class="container">
     <aside class="sidebar" id="sidebar" aria-label="日期导航">
-      <h2><span class="sidebar-title">日期导航</span><button type="button" class="date-toggle" id="dateToggle" aria-expanded="false" aria-controls="dateList" onclick="toggleDatePanel()"><span id="dateToggleLabel">日期</span><span class="date-toggle-hint">切换日期</span><span class="month-chevron" aria-hidden="true">›</span></button></h2>
+      <h2><span class="sidebar-title">观澜<span class="sidebar-subtitle">市场 · 新闻简报</span></span><button type="button" class="date-toggle" id="dateToggle" aria-expanded="false" aria-controls="dateList" onclick="toggleDatePanel()"><span id="dateToggleLabel">日期</span><span class="date-toggle-hint">切换日期</span><span class="month-chevron" aria-hidden="true">›</span></button></h2>
       <ul class="date-list" id="dateList">
         <li><a href="#" class="loading">加载中...</a></li>
       </ul>
@@ -862,7 +872,7 @@
 
     // 渲染当天列表：市场/新闻分组卡片，digest 优先 manifest，缺失时 fetch frontmatter 兜底
     async function renderEntryList(date, entries, seq) {
-      document.title = `${formatDate(date)} 简报`;
+      document.title = `${formatDate(date)} 简报 · 观澜`;
       const content = document.getElementById('content');
 
       const cards = {};
@@ -912,7 +922,7 @@
 
       // frontmatter title 只作浏览器 tab 标题与列表卡片用；文章页主标题只保留正文 H1，避免双标题重复
       const title = meta.title || entry.title || `${formatDate(date)} ${entry.label}`;
-      document.title = `${title} · 简报`;
+      document.title = `${title} · 观澜`;
       // 面包屑：诚实命名目的地（去上级列表），不冒充浏览器返回；后退键保持真后退
       const breadcrumb = `<a href="${buildRoute(date, 'list')}">← ${formatDate(date)} · 当天简报</a>`;
       // 条目间切换：链接 tab，按市场/新闻分组，只显示已发布条目
