@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 <channel>
-  <title>A股点评</title>
+  <title>观澜 · 市场简报</title>
   <link>https://magicwen007.github.io/a-share-viewer/</link>
-  <description>A股每日收盘点评</description>
+  <description>观澜市场简报：美股晨间复盘、A股午评与收盘点评</description>
   <language>zh-cn</language>
-  <lastBuildDate>Fri, 18 Dec 2026 07:57:49 +0800</lastBuildDate>
+  <lastBuildDate>Fri, 18 Dec 2026 08:04:22 +0800</lastBuildDate>
   <atom:link href="https://magicwen007.github.io/a-share-viewer/rss.xml" rel="self" type="application/rss+xml"/>
   <item>
       <title><![CDATA[2026-12-18 盘前 · 美股复盘]]></title>
