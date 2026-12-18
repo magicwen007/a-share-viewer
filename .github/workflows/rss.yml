@@ -1,11 +1,17 @@
 name: Generate RSS Feed
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
     paths:
-      - 'data/a-share/**'
+      - 'data/a-share/manifest.json'
+
+# 多次数据推送连发时串行执行，避免多个 run 同时 push rss.xml 互相冲突失败
+concurrency:
+  group: generate-rss
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -16,67 +22,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate RSS
-        run: |
-          python3 << 'EOF'
-          import json, os
-          from datetime import datetime
-          from zoneinfo import ZoneInfo
-
-          with open('data/a-share/manifest.json') as f:
-              data = json.load(f)
-
-          rss = '''<?xml version="1.0" encoding="UTF-8"?>
-          <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-          <channel>
-            <title>观澜 · 市场简报</title>
-            <link>https://magicwen007.github.io/a-share-viewer/</link>
-            <description>观澜市场简报：美股晨间复盘、A股午评与收盘点评</description>
-            <language>zh-cn</language>
-            <lastBuildDate>{date}</lastBuildDate>
-            <atom:link href="https://magicwen007.github.io/a-share-viewer/rss.xml" rel="self" type="application/rss+xml"/>
-          '''.format(date=datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%a, %d %b %Y %H:%M:%S +0800'))
-
-          for item in data.get('dates', []):
-              date = item['date']
-              times = item.get('times', [])
-              slot = max(times) if times else None
-              slot_meta = {'1500': ('收盘点评', 'close'), '1200': ('午盘点评', 'noon'),
-                           '1000': ('早盘点评', 'morning'), '0700': ('盘前 · 美股复盘', 'premarket')}
-              label, segment = slot_meta.get(slot, ('点评', 'close'))
-              title = f'{date} {label}'
-              hhmm = f'{slot[:2]}:{slot[2:]}' if slot else '15:00'
-              pub = datetime.strptime(date, '%Y-%m-%d').strftime(f'%a, %d %b %Y {hhmm}:00 +0800')
-              base = f'data/a-share/{date}'
-              if os.path.exists(f'{base}/weixin.md'):
-                  fname = 'weixin.md'
-              elif times:
-                  fname = f'{max(times)}-weixin.md'
-              else:
-                  continue
-              # link 指向渲染后的站点页；guid 保持原 raw 地址，避免订阅者重复收到
-              link = f'https://magicwen007.github.io/a-share-viewer/#/{date}/{segment}'
-              guid = f'https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/{base}/{fname}'
-              rss += f'''  <item>
-                <title><![CDATA[{title}]]></title>
-                <link>{link}</link>
-                <guid>{guid}</guid>
-                <pubDate>{pub}</pubDate>
-              </item>
-          '''
-
-          rss += '''</channel>
-          </rss>'''
-
-          with open('rss.xml', 'w') as f:
-              f.write(rss)
-          print("RSS generated!")
-          EOF
-
-      - name: Commit RSS
+      - name: Generate and commit RSS
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add rss.xml
-          git diff --staged --quiet || git commit -m "Update RSS feed" || true
-          git push || (git pull --rebase origin main && git push)
+          for attempt in 1 2 3; do
+            python3 .github/scripts/generate_rss.py
+            git add rss.xml
+            if git diff --staged --quiet; then
+              echo "RSS unchanged"
+              exit 0
+            fi
+            git commit -m "Update RSS feed"
+            if git push; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt), regenerating on latest main"
+            git fetch origin main
+            git reset --hard origin/main
+          done
+          echo "RSS push failed after 3 attempts"
+          exit 1
