@@ -5,8 +5,14 @@
   <link>https://magicwen007.github.io/a-share-viewer/</link>
   <description>观澜市场简报：美股晨间复盘、A股午评与收盘点评</description>
   <language>zh-cn</language>
-  <lastBuildDate>Tue, 22 Dec 2026 16:32:16 +0800</lastBuildDate>
+  <lastBuildDate>Wed, 23 Dec 2026 06:59:16 +0800</lastBuildDate>
   <atom:link href="https://magicwen007.github.io/a-share-viewer/rss.xml" rel="self" type="application/rss+xml"/>
+  <item>
+      <title><![CDATA[2026-12-23 盘前 · 美股复盘]]></title>
+      <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-23/premarket</link>
+      <guid>https://raw.githubusercontent.com/magicwen007/a-share-viewer/main/data/a-share/2026-12-23/0700-weixin.md</guid>
+      <pubDate>Wed, 23 Dec 2026 07:00:00 +0800</pubDate>
+    </item>
   <item>
       <title><![CDATA[2026-12-22 收盘点评]]></title>
       <link>https://magicwen007.github.io/a-share-viewer/#/2026-12-22/close</link>
